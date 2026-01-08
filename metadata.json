@@ -1,0 +1,8 @@
+{
+  "name": "UrgoRevive EEG Explorer",
+  "description": "A reverse-engineering companion for Urgonight EEG headsets. Connect via Web Bluetooth and visualize brainwaves data.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}
