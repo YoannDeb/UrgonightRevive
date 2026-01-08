@@ -1,10 +1,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { GoogleGenAI } from "@google/genai";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import Header from './components/Header';
 import ConnectionPanel from './components/ConnectionPanel';
-import AIExpertPanel from './components/AIExpertPanel';
 import DataVisualizer from './components/DataVisualizer';
 import { EEGDataPoint, DeviceInfo } from './types';
 
@@ -12,6 +9,7 @@ const App: React.FC = () => {
   const [device, setDevice] = useState<DeviceInfo | null>(null);
   const [eegData, setEegData] = useState<EEGDataPoint[]>([]);
   const [isSimulating, setIsSimulating] = useState(false);
+  const [isDiscovering, setIsDiscovering] = useState(false);
   const simulationRef = useRef<number | null>(null);
 
   // Generate simulated data for UI demonstration
@@ -38,18 +36,12 @@ const App: React.FC = () => {
 
   const handleConnect = async () => {
     try {
-      // In a real browser environment supporting Web Bluetooth:
-      // const bleDevice = await navigator.bluetooth.requestDevice({
-      //   filters: [{ namePrefix: 'URGO' }],
-      //   optionalServices: ['battery_service'] // Replace with actual Urgonight service UUIDs
-      // });
-      
-      // Since this is a specialized environment, we'll simulate the connection sequence
+      // Simulation of the connection sequence (initial connection without services)
       setDevice({
         name: "Urgonight Headband V1",
         id: "URGO-BLE-8821",
         connected: true,
-        services: ["0000180d-0000-1000-8000-00805f9b34fb", "proprietary-urgonight-stream"]
+        services: []
       });
       setIsSimulating(true);
     } catch (error) {
@@ -58,52 +50,75 @@ const App: React.FC = () => {
     }
   };
 
+  const handleDiscoverServices = async () => {
+    if (!device) return;
+    setIsDiscovering(true);
+    
+    // Simulate network/BLE delay for discovery
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    
+    setDevice(prev => {
+      if (!prev) return null;
+      return {
+        ...prev,
+        services: [
+          "00001800-0000-1000-8000-00805f9b34fb (Generic Access)",
+          "00001801-0000-1000-8000-00805f9b34fb (Generic Attribute)",
+          "0000180f-0000-1000-8000-00805f9b34fb (Battery Service)",
+          "6e400001-b5a3-f393-e0a9-e50e24dcca9e (Nordic UART Service)",
+          "urgonight-raw-eeg-stream-v1"
+        ]
+      };
+    });
+    setIsDiscovering(false);
+  };
+
   const handleDisconnect = () => {
     setDevice(null);
     setIsSimulating(false);
     setEegData([]);
+    setIsDiscovering(false);
   };
 
   return (
     <div className="flex flex-col min-h-screen">
       <Header />
       
-      <main className="flex-grow p-4 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Device & Visualization */}
-        <div className="lg:col-span-8 space-y-6">
-          <ConnectionPanel 
-            device={device} 
-            onConnect={handleConnect} 
-            onDisconnect={handleDisconnect} 
-          />
-          
-          <DataVisualizer data={eegData} isConnected={!!device} />
-          
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
-            <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
-              <i className="fas fa-terminal text-emerald-400"></i>
-              Hardware Debug Log
-            </h3>
-            <div className="bg-black p-4 rounded-lg font-mono text-sm h-48 overflow-y-auto text-emerald-500">
-              {device ? (
-                <>
-                  <p>[{new Date().toLocaleTimeString()}] Searching for devices with prefix 'URGO'...</p>
-                  <p>[{new Date().toLocaleTimeString()}] Found: {device.name} ({device.id})</p>
-                  <p>[{new Date().toLocaleTimeString()}] GATT Server Connected.</p>
-                  <p>[{new Date().toLocaleTimeString()}] Discovering services...</p>
-                  <p>[{new Date().toLocaleTimeString()}] Warning: Standard EEG profiles not found. Using custom characteristic discovery.</p>
-                  <p className="animate-pulse">[{new Date().toLocaleTimeString()}] Streaming raw data packets (MTU: 247 bytes)...</p>
-                </>
-              ) : (
-                <p className="text-slate-500 italic">No device connected. Logs will appear here.</p>
-              )}
-            </div>
+      <main className="flex-grow p-4 md:p-8 max-w-5xl mx-auto w-full space-y-6">
+        {/* Device & Visualization */}
+        <ConnectionPanel 
+          device={device} 
+          onConnect={handleConnect} 
+          onDisconnect={handleDisconnect}
+          onDiscoverServices={handleDiscoverServices}
+          isDiscovering={isDiscovering}
+        />
+        
+        <DataVisualizer data={eegData} isConnected={!!device} />
+        
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
+          <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
+            <i className="fas fa-terminal text-emerald-400"></i>
+            Hardware Debug Log
+          </h3>
+          <div className="bg-black p-4 rounded-lg font-mono text-sm h-48 overflow-y-auto text-emerald-500 shadow-inner">
+            {device ? (
+              <>
+                <p>[{new Date().toLocaleTimeString()}] Searching for devices with prefix 'URGO'...</p>
+                <p>[{new Date().toLocaleTimeString()}] Found: {device.name} ({device.id})</p>
+                <p>[{new Date().toLocaleTimeString()}] GATT Server Connected.</p>
+                {isDiscovering && <p className="animate-pulse">[{new Date().toLocaleTimeString()}] Querying GATT Primary Services...</p>}
+                {device.services && device.services.length > 0 && (
+                  device.services.map((s, i) => (
+                    <p key={i} className="text-blue-400">[{new Date().toLocaleTimeString()}] Service Discovered: {s}</p>
+                  ))
+                )}
+                <p className="animate-pulse">[{new Date().toLocaleTimeString()}] Streaming raw data packets (MTU: 247 bytes)...</p>
+              </>
+            ) : (
+              <p className="text-slate-500 italic">No device connected. Logs will appear here.</p>
+            )}
           </div>
-        </div>
-
-        {/* Right Column: AI Consultant */}
-        <div className="lg:col-span-4 h-full">
-          <AIExpertPanel />
         </div>
       </main>
 
